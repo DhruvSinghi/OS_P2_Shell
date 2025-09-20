@@ -8,6 +8,8 @@
 #include <stdarg.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/types.h>
+#include <sys/wait.h>
 
 int rc;
 HashMap *alias_hm = NULL;
@@ -82,6 +84,10 @@ int main(int argc, char **argv)
   return rc;
 }
 
+int alias()
+{
+
+}
 /***************************************************
  * Modes of Execution
  ***************************************************/
@@ -93,6 +99,69 @@ int main(int argc, char **argv)
 void interactive_main(void)
 {
   // TODO: Implement interactive mode here
+  char *cmdline = malloc(MAX_LINE * sizeof(char)); 
+  char **argv   = malloc(MAX_ARGS * sizeof(char*));
+  int argc;
+  while(1) {
+    printf("%s",PROMPT);
+    if(fgets(cmdline, MAX_LINE, stdin) == NULL){
+      perror("fgets");
+    }
+    parseline_no_subst(cmdline, argv, &argc);
+    //printf("Hello\n");
+    //printf("%s\n",argv[0]);
+    
+    int fork_rc = fork();
+    if(fork_rc < 0){
+      perror("fork");
+    }
+    else if(fork_rc == 0)
+    {
+      //printf("Hello\n");
+      if(argv[0][0] == '.' || argv[0][0] == '/')
+      {
+        execv(argv[0],argv);
+        //TODO: error when relative or absolute path not found
+      }
+      else
+      {
+        char * path = getenv("PATH");
+        char * token;
+        token = strtok(path, ":");
+        //printf("%s 0",token);
+        char * exe_path = NULL;
+        while(token != NULL){
+          //printf("%s 1",token);
+          //fflush(stdout);
+          exe_path = malloc(strlen(token) + strlen(argv[0]) + 2);
+          strcpy(exe_path,token);
+          strcat(exe_path,"/");
+          strcat(exe_path,argv[0]);
+          //printf("%s",exe_path);
+          if(access(exe_path,X_OK) == 0)
+          {
+            break;
+          }
+          token = strtok(NULL, ":");
+          //printf("%s 2",token);
+        }
+        if(token == NULL){
+          printf("Command not found or not executable: %s\n", argv[0]);
+          clean_exit(1);
+        }
+        //printf("%s",exe_path);
+        execv(exe_path,argv);
+        free(exe_path);
+     }
+    }
+    else
+    {
+      wait(NULL);
+    }
+
+  }
+  free(argv);
+  free(cmdline);
 }
 
 /**
@@ -106,7 +175,61 @@ void interactive_main(void)
 int batch_main(const char *script_file)
 {
   // TODO: Implement batch mode here
-  printf("%s\n",script_file);
+  //printf("%s\n",script_file);
+  FILE* batch_file;
+  batch_file = fopen(script_file, "r");
+  char * cmd_line;
+  char** argv;
+  int argc;
+  if(batch_file == NULL)
+    perror("fopen");
+  else{
+    cmd_line = malloc(MAX_LINE * sizeof(char)); 
+    argv   = malloc(MAX_ARGS * sizeof(char*));
+    while(fgets(cmd_line,MAX_LINE,batch_file) != NULL){
+      int fork_rc = fork();
+      if(fork_rc < 0){
+        perror("fork");
+      }
+      else if(fork_rc == 0){
+        parseline_no_subst(cmd_line, argv, &argc);
+        char * path = getenv("PATH");
+        char * token;
+        token = strtok(path, ":");
+        //printf("%s 0",token);
+        char * exe_path = NULL;
+        while(token != NULL){
+          //printf("%s 1",token);
+          //fflush(stdout);
+          exe_path = malloc(strlen(token) + strlen(argv[0]) + 2);
+          strcpy(exe_path,token);
+          strcat(exe_path,"/");
+          strcat(exe_path,argv[0]);
+          //printf("%s",exe_path);
+          if(access(exe_path,X_OK) == 0)
+          {
+            break;
+          }
+          token = strtok(NULL, ":");
+          //printf("%s 2",token);
+        }
+        if(token == NULL){
+          printf("Command not found or not executable: %s\n", argv[0]);
+          clean_exit(1);
+        }
+        //printf("%s",exe_path);
+        execv(exe_path,argv);
+        free(exe_path);
+      }
+      else
+      {
+        wait(NULL);
+      }
+    }
+    fclose(batch_file);
+    free(argv);
+    free(cmd_line);
+  }
   return 0;
 }
 
