@@ -1,4 +1,9 @@
 #include <unistd.h>
+#include <stdio.h>
+#include <errno.h>
+#include <stdarg.h>
+#include <stdlib.h>
+#include <string.h>
 
 typedef struct {
   char **data;
