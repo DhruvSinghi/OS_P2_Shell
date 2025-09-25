@@ -130,25 +130,26 @@ void interactive_main(void)
 
             //alias is not a no-op
             if(alias_argc > 0){
-              // printf("Hello 2\n");
-              // fflush(stdout);
-              //shift everything to the right to accomodate the alias
-              //nothing else in cmd is implicitly handled 
               for(int i = argc-1; i >= 1; i--)
-              {
-                argv[i + alias_argc - 1] = argv[i];
-              }
+                  argv[i + alias_argc - 1] = argv[i];
               for(int i = 0; i < alias_argc; i++)
-              {
-                argv[i] = alias_args[i];
-              }
+                  argv[i] = alias_args[i];
               argv[argc + alias_argc - 1] = NULL;
             }
-
-              free(alias_args);
+            else
+            {
+              while((argc > 0) && argv[0] != NULL && (strcmp(hm_get(alias_hm,argv[0]), "") == 0))
+              {
+                  for(int i = 0; i < argc - 1; i++)
+                    argv[i] = argv[i+1];
+                  argc--;
+              }
+              if(argc > 0)
+                  argv[argc] = NULL;
             }
+            free(alias_args);
           }
-
+        }
       if(strcmp(argv[0], "alias") == 0)
       {
         if(argc == 1)
@@ -163,7 +164,10 @@ void interactive_main(void)
         }
         else
         {
-          hm_put(alias_hm, argv[1], argv[3]);
+          if(argc == 3)
+            hm_put(alias_hm, argv[1], "");
+          else
+            hm_put(alias_hm, argv[1], argv[3]);
           rc = EXIT_SUCCESS;
         }
       }
@@ -259,7 +263,7 @@ void interactive_main(void)
             fprintf(stderr, HISTORY_INVALID_ARG);
             rc = EXIT_FAILURE;
           }
-          else
+          else if(index > 0)
           {
             fprintf(stdout,"%s",da_get(history_arr, index-1));
             rc = EXIT_SUCCESS;
@@ -367,7 +371,7 @@ void interactive_main(void)
         while((command_token = strsep(&copy_ptr,"|")) != NULL)
         {
             //printf("command:%shello", command_token);
-            if (strcmp(command_token, "") == 0 || strcmp(command_token, "\n") == 0) {
+            if (strcmp(command_token, " ") == 0 || strcmp(command_token, "\n") == 0) {
               //printf("Empyty command: %s\n", command_token);
               empty_pipe_segment = 1;
               fprintf(stderr, EMPTY_PIPE_SEGMENT);
@@ -436,7 +440,7 @@ void interactive_main(void)
             //check for alias in first position
             if(alias_hm != NULL)
             {
-              while(hm_get(alias_hm,argv[0]) != NULL)
+              if(hm_get(alias_hm,argv[0]) != NULL)
               {
                 // printf("Hello\n");
                 // fflush(stdout);
@@ -463,8 +467,18 @@ void interactive_main(void)
                   }
                   argv[argc + alias_argc - 1] = NULL;
                 }
-
-                free(alias_args);
+                else
+                {
+                    while ((argc > 0) && argv[0] != NULL && (hm_get(alias_hm, argv[0]) != NULL) && (strcmp(hm_get(alias_hm, argv[0]), "") == 0))
+                    {
+                      for (int i = 0; i < argc - 1; i++)
+                        argv[i] = argv[i + 1];
+                      argc--;
+                    }
+                    if (argc > 0)
+                      argv[argc] = NULL;
+                }
+                    free(alias_args);
               }
             }
             // for(int i = 0; i < argc; i++){
@@ -567,7 +581,6 @@ void interactive_main(void)
     //printf("%s\n", main_cmdline);
   }
 }
-
 /**
  * @Brief Batch mode: read commands from script file line by line
  * execute each command and repeat until EOF
@@ -584,6 +597,7 @@ int batch_main(const char *script_file)
   FILE* batch_file;
   batch_file = fopen(script_file, "r");
   int status = 0;
+  int batch_rc = 0;
   if(batch_file == NULL){
     // printf("In batch mode: \n");
     // fflush(stdout);
@@ -597,15 +611,20 @@ int batch_main(const char *script_file)
 
       while(fgets(cmdline, MAX_LINE, batch_file) != NULL){
       
+      // if (feof(batch_file)) {
+      //   printf("DEBUG: EOF reached\n");
+      //   break;
+      // }
+      
       parseline_no_subst(cmdline, argv, &argc);
 
-      printf("%s", argv[0]);
-      fflush(stdout);
+      // printf("%s", argv[0]);
+      // fflush(stdout);
 
       //check for alias in first position
         if(alias_hm != NULL)
         {
-          while(hm_get(alias_hm,argv[0]) != NULL)
+          if(hm_get(alias_hm,argv[0]) != NULL)
           {
             // printf("Hello\n");
             // fflush(stdout);
@@ -632,7 +651,17 @@ int batch_main(const char *script_file)
               }
               argv[argc + alias_argc - 1] = NULL;
             }
-
+            else
+              {
+                while ((argc > 0) && argv[0] != NULL && (hm_get(alias_hm, argv[0]) != NULL) && (strcmp(hm_get(alias_hm, argv[0]), "") == 0))
+                {
+                  for (int i = 0; i < argc - 1; i++)
+                    argv[i] = argv[i + 1];
+                  argc--;
+                }
+                if (argc > 0)
+                  argv[argc] = NULL;
+              }
               free(alias_args);
             }
           }
@@ -642,30 +671,35 @@ int batch_main(const char *script_file)
         if(argc == 1)
         {
           hm_print_sorted(alias_hm);
-          rc = EXIT_SUCCESS;
+          fflush(stdout);
+          batch_rc = EXIT_SUCCESS;
         }
         else if(argc >= 5 || argc < 3 || strcmp(argv[2],"="))
         {
-          fprintf(stderr,"Incorrect usage of alias. Correct format: alias name = 'command'\n");
-          rc = EXIT_FAILURE;
+          fprintf(stderr,INVALID_ALIAS_USE);
+          batch_rc = EXIT_FAILURE;
+          //clean_exit(EXIT_SUCCESS);
         }
         else
         {
-          hm_put(alias_hm, argv[1], argv[3]);
-          rc = EXIT_SUCCESS;
+          if(argc == 3)
+            hm_put(alias_hm, argv[1], "");
+          else
+            hm_put(alias_hm, argv[1], argv[3]);
+          batch_rc =EXIT_SUCCESS;
         }
       }
       else if(strcmp(argv[0], "unalias") == 0){
 
         if(argc != 2)
         {
-          fprintf(stderr, "Incorrect usage of unalias. Correct format: unalias name\n");
-          rc = EXIT_FAILURE;
+          fprintf(stderr, INVALID_UNALIAS_USE);
+          batch_rc = EXIT_FAILURE;
         }
         else
         {
           hm_delete(alias_hm, argv[1]);
-          rc = EXIT_SUCCESS;
+          batch_rc =EXIT_SUCCESS;
         }
 
       }
@@ -674,22 +708,23 @@ int batch_main(const char *script_file)
         if(argc != 2)
         {
           fprintf(stderr, INVALID_WHICH_USE);
-          rc = EXIT_FAILURE;
+          batch_rc = EXIT_FAILURE;
         }
         else if(hm_get(alias_hm, argv[1]) != NULL)
         {
           fprintf(stdout, WHICH_ALIAS, argv[1], hm_get(alias_hm, argv[1]));
-          rc = EXIT_SUCCESS;
+          batch_rc =EXIT_SUCCESS;
         }
         else if(!strcmp(argv[1],"exit") || !strcmp(argv[1],"alias") || !strcmp(argv[1],"unalias") || !strcmp(argv[1],"which") || !strcmp(argv[1],"path") || !strcmp(argv[1],"cd") || !strcmp(argv[1],"history"))
         {
           fprintf(stdout, WHICH_BUILTIN, argv[1]);
-          rc = EXIT_SUCCESS;
+          batch_rc =EXIT_SUCCESS;
         }
         else if(access(argv[1],X_OK) == 0)
         {
           fprintf(stdout, WHICH_EXTERNAL, argv[1], argv[1]);
-          rc = EXIT_SUCCESS;
+          fflush(stdout);
+          batch_rc = EXIT_SUCCESS;
         }
         else
         {
@@ -698,7 +733,7 @@ int batch_main(const char *script_file)
           if(path == NULL || !strcmp(path,""))
           {
             fprintf(stderr, EMPTY_PATH);
-            rc = EXIT_FAILURE;
+            batch_rc = EXIT_FAILURE;
           }
           char * token;
           token = strtok(path, ":");
@@ -714,16 +749,19 @@ int batch_main(const char *script_file)
               in_path = 1;
               break;
             }
+            token = strtok(NULL, ":");
           }
           if(in_path)
           {
             fprintf(stdout, WHICH_EXTERNAL, argv[1], exe_path);
-            rc = EXIT_SUCCESS;
+            fflush(stdout);
+            batch_rc = EXIT_SUCCESS;
           }
           else
           {
-            fprintf(stderr, WHICH_NOT_FOUND, argv[1]);
-            rc = EXIT_FAILURE;
+            fprintf(stdout, WHICH_NOT_FOUND, argv[1]);
+            fflush(stdout);
+            batch_rc = EXIT_SUCCESS;
           }
           free(exe_path);
         }
@@ -733,7 +771,8 @@ int batch_main(const char *script_file)
         if(argc == 1)
         {
           da_print(history_arr);
-          rc = EXIT_SUCCESS;
+          fflush(stdout);
+          batch_rc = EXIT_SUCCESS;
         }
         else if(argc == 2)
         {
@@ -741,40 +780,46 @@ int batch_main(const char *script_file)
           long val = strtol(argv[1], &endptr, 10);
           unsigned int index = 0;
           if(val > 0) {index = val;}
-          else {fprintf(stderr, HISTORY_INVALID_ARG);}
+          else {
+            fprintf(stderr, HISTORY_INVALID_ARG);
+            fflush(stderr);
+            batch_rc = EXIT_FAILURE;
+          }
           if(*endptr != '\0' || index > history_arr->size)
           {
             fprintf(stderr, HISTORY_INVALID_ARG);
-            rc = EXIT_FAILURE;
+            batch_rc = EXIT_FAILURE;
           }
-          else
+          else if(index > 0)
           {
+
             fprintf(stdout,"%s",da_get(history_arr, index-1));
-            rc = EXIT_SUCCESS;
+            batch_rc = EXIT_SUCCESS;
           }
         }
         else
         {
           fprintf(stderr, INVALID_HISTORY_USE);
-          rc = EXIT_FAILURE;
+          batch_rc = EXIT_FAILURE;
         }
       }
-      else if(strcmp(argv[0],"path ") == 0)
+      else if(strcmp(argv[0],"path") == 0)
       {
         if(argc > 2)
         {
-          fprintf(stderr, INVALID_PATH_USE);
-          rc = EXIT_FAILURE;
+          fprintf(stderr,INVALID_PATH_USE);
+          batch_rc = EXIT_FAILURE;
         }
         else if(argc == 1)
         {
           fprintf(stdout, "%s\n", getenv("PATH"));
-          rc = EXIT_SUCCESS;
+          fflush(stdout);
+          batch_rc = EXIT_SUCCESS;
         }
         else
         {
           setenv("PATH", argv[1], 1);
-          rc = EXIT_SUCCESS;
+          batch_rc = EXIT_SUCCESS;
         }
       }
       else if(strcmp(argv[0],"cd") == 0)
@@ -782,18 +827,22 @@ int batch_main(const char *script_file)
         if(argc > 2)
         {
           fprintf(stderr, INVALID_CD_USE);
-          rc = EXIT_FAILURE;
+          batch_rc = EXIT_FAILURE;
         }
         else if(argc == 1)
         {
           if(getenv("HOME") == NULL)
           {
             fprintf(stderr, CD_NO_HOME);
-            rc = EXIT_FAILURE;
+            batch_rc = EXIT_FAILURE;
           }
           else
           {
-            rc = chdir(getenv("HOME"));
+            int s = chdir(getenv("HOME"));
+            if(s == -1)
+              batch_rc = EXIT_FAILURE;
+            else
+             batch_rc = EXIT_SUCCESS;
           }
         }
         else
@@ -801,11 +850,11 @@ int batch_main(const char *script_file)
           if(chdir(argv[1]) == -1)
           {
             perror("cd");
-            rc = EXIT_FAILURE;
+            batch_rc = EXIT_FAILURE;
           }
           else
           {
-            rc = EXIT_SUCCESS;
+            batch_rc = EXIT_SUCCESS;
           }
         }
       }
@@ -814,7 +863,7 @@ int batch_main(const char *script_file)
         if(argc > 1)
         {
           fprintf(stderr, INVALID_EXIT_USE);
-          rc = EXIT_FAILURE;
+          batch_rc = EXIT_FAILURE;
         }
         else
         {
@@ -822,7 +871,7 @@ int batch_main(const char *script_file)
           //fflush(stdout);
           free(cmdline);
           free(argv);
-          clean_exit(rc);
+          clean_exit(batch_rc);
           break;
         }
       }
@@ -855,11 +904,11 @@ int batch_main(const char *script_file)
         while((command_token = strsep(&copy_ptr,"|")) != NULL)
         {
             //printf("command:%shello", command_token);
-            if (strcmp(command_token, "") == 0 || strcmp(command_token, "\n") == 0) {
+            if (strcmp(command_token, " ") == 0 || strcmp(command_token, "\n") == 0) {
               //printf("Empyty command: %s\n", command_token);
               empty_pipe_segment = 1;
               fprintf(stderr, EMPTY_PIPE_SEGMENT);
-              rc = EXIT_FAILURE;
+              batch_rc = EXIT_FAILURE;
               break;
             }
           commands[command_idx++] = strdup(command_token);
@@ -884,7 +933,7 @@ int batch_main(const char *script_file)
         {
           if(pipe(pipefd[i]))
           {
-            rc = EXIT_FAILURE;
+            batch_rc = EXIT_FAILURE;
           }
         }
 
@@ -951,6 +1000,17 @@ int batch_main(const char *script_file)
                   }
                   argv[argc + alias_argc - 1] = NULL;
                 }
+                else
+                {
+                  while ((argc > 0) && argv[0] != NULL && (hm_get(alias_hm, argv[0]) != NULL) && (strcmp(hm_get(alias_hm, argv[0]), "") == 0))
+                  {
+                    for (int i = 0; i < argc - 1; i++)
+                      argv[i] = argv[i + 1];
+                    argc--;
+                  }
+                  if (argc > 0)
+                    argv[argc] = NULL;
+                }
 
                 free(alias_args);
               }
@@ -970,6 +1030,8 @@ int batch_main(const char *script_file)
               {
                 fprintf(stderr, EMPTY_PATH);
                 fflush(stderr);
+                fclose(batch_file);
+                clean_exit(EXIT_FAILURE);
               }
               char * token;
               token = strtok(path, ":");
@@ -1023,6 +1085,7 @@ int batch_main(const char *script_file)
               }
               if(access(exe_path,X_OK) != 0){
                 fprintf(stderr, CMD_NOT_FOUND, argv[0]);
+                fclose(batch_file);
                 clean_exit(EXIT_FAILURE);
               }
             }
@@ -1032,12 +1095,12 @@ int batch_main(const char *script_file)
               {
                 //fprintf(stdout, "%s\n", argv[0]);
                 fprintf(stderr,CMD_NOT_FOUND, argv[0]);
+                fclose(batch_file);
                 clean_exit(EXIT_FAILURE);
                 //fflush(stderr);
               }
               else
               {
-                rc = EXIT_SUCCESS;
                 execv(argv[0], argv);
                 clean_exit(EXIT_FAILURE);
               }
@@ -1049,12 +1112,14 @@ int batch_main(const char *script_file)
           close(pipefd[j][1]);
         }
         while(wait(&status) != -1);
+        batch_rc = WEXITSTATUS(status);
      }
+     da_put(history_arr, cmdline);
     }
   }
-  return WEXITSTATUS(status);
+   fclose(batch_file);
+   return batch_rc;
 }
-
 /***************************************************
  * Parsing
  ***************************************************/
