@@ -606,11 +606,9 @@ int batch_main(const char *script_file)
   }
   else{
       char *cmdline = malloc(MAX_LINE * sizeof(char)); 
+      while(fgets(cmdline, MAX_LINE, batch_file) != NULL){
       char **argv   = malloc(MAX_ARGS * sizeof(char*));
       int argc;
-
-      while(fgets(cmdline, MAX_LINE, batch_file) != NULL){
-      
       // if (feof(batch_file)) {
       //   printf("DEBUG: EOF reached\n");
       //   break;
@@ -647,7 +645,7 @@ int batch_main(const char *script_file)
               }
               for(int i = 0; i < alias_argc; i++)
               {
-                argv[i] = alias_args[i];
+                argv[i] = strdup(alias_args[i]);
               }
               argv[argc + alias_argc - 1] = NULL;
             }
@@ -661,6 +659,10 @@ int batch_main(const char *script_file)
                 }
                 if (argc > 0)
                   argv[argc] = NULL;
+              }
+              for(int i = 0; i < alias_argc; i++)
+              {
+                free(alias_args[i]);
               }
               free(alias_args);
             }
@@ -780,12 +782,7 @@ int batch_main(const char *script_file)
           long val = strtol(argv[1], &endptr, 10);
           unsigned int index = 0;
           if(val > 0) {index = val;}
-          else {
-            fprintf(stderr, HISTORY_INVALID_ARG);
-            fflush(stderr);
-            batch_rc = EXIT_FAILURE;
-          }
-          if(*endptr != '\0' || index > history_arr->size)
+          if(*endptr != '\0' || index > history_arr->size || index == 0)
           {
             fprintf(stderr, HISTORY_INVALID_ARG);
             batch_rc = EXIT_FAILURE;
@@ -870,7 +867,12 @@ int batch_main(const char *script_file)
           //printf("Hello I am exiting\n");
           //fflush(stdout);
           free(cmdline);
+          for(int i = 0; i < argc; i++)
+          {
+            free(argv[i]);
+          }
           free(argv);
+          fclose(batch_file);
           clean_exit(batch_rc);
           break;
         }
@@ -916,6 +918,7 @@ int batch_main(const char *script_file)
         }
         //printf("command_idx = %d\n", command_idx);
         free(main_cmdline_copy);
+        free(main_cmdline);
         //printf("empty_pipe_statement:%d \n",empty_pipe_segment);
         if(empty_pipe_segment == 1)
           continue;
@@ -1013,6 +1016,7 @@ int batch_main(const char *script_file)
                 }
 
                 free(alias_args);
+                free(alias_cmd);
               }
             }
             // for(int i = 0; i < argc; i++){
@@ -1084,9 +1088,32 @@ int batch_main(const char *script_file)
                 //printf("%s 2",token);
               }
               if(access(exe_path,X_OK) != 0){
-                fprintf(stderr, CMD_NOT_FOUND, argv[0]);
+                fprintf(stderr,CMD_NOT_FOUND, argv[0]);
                 fclose(batch_file);
+                for(int i = 0; i < argc; i++)
+                {
+                  free(argv[i]);
+                }
+                free(argv);
+                free(cmdline);
+                for(int i = 0; i < num_pipes; i++)
+                {
+                  free(pipefd[i]);
+                }
+                free(pipefd);
+                for(int i = 0;  i < num_commands; i++)
+                {
+                  free(commands[i]);
+                }
+                free(commands);
+                for(int i = 0; i < main_argc; i++)
+                {
+                  free(main_argv[i]);
+                }
+                free(main_argv);
+                free(exe_path);
                 clean_exit(EXIT_FAILURE);
+                //fflush(stderr);
               }
             }
             else
@@ -1096,6 +1123,27 @@ int batch_main(const char *script_file)
                 //fprintf(stdout, "%s\n", argv[0]);
                 fprintf(stderr,CMD_NOT_FOUND, argv[0]);
                 fclose(batch_file);
+                for(int i = 0; i < argc; i++)
+                {
+                  free(argv[i]);
+                }
+                free(argv);
+                free(cmdline);
+                for(int i = 0; i < num_pipes; i++)
+                {
+                  free(pipefd[i]);
+                }
+                free(pipefd);
+                for(int i = 0;  i < num_commands; i++)
+                {
+                  free(commands[i]);
+                }
+                free(commands);
+                for(int i = 0; i < main_argc; i++)
+                {
+                  free(main_argv[i]);
+                }
+                free(main_argv);
                 clean_exit(EXIT_FAILURE);
                 //fflush(stderr);
               }
@@ -1112,10 +1160,31 @@ int batch_main(const char *script_file)
           close(pipefd[j][1]);
         }
         while(wait(&status) != -1);
+        for(int i = 0; i < main_argc; i++)
+        {
+          free(main_argv[i]);
+        }
+        free(main_argv);
+        for(int i = 0; i < num_commands; i++)
+        {
+          free(commands[i]);
+        }
+        free(commands);
+        for(int i = 0; i < num_pipes; i++)
+        {
+          free(pipefd[i]);
+        }
+        free(pipefd);
         batch_rc = WEXITSTATUS(status);
      }
      da_put(history_arr, cmdline);
+     for(int i = 0; i < argc; i++)
+     {
+      free(argv[i]);
+     }
+     free(argv);
     }
+    free(cmdline);
   }
    fclose(batch_file);
    return batch_rc;
