@@ -207,10 +207,12 @@ int check_cmd(char * cmd)
       strcat(exe_path,cmd); // /bin/ls
 
       if(access(exe_path, X_OK) == 0){
+        free(exe_path);
         free(path);
         return 1;
       }
       token = strtok(NULL, ":");
+      free(exe_path);
     }
     fprintf(stderr, CMD_NOT_FOUND, cmd);
     free(path);
@@ -717,6 +719,11 @@ int batch_main(const char *script_file)
         }
       }
       commands[command_idx++] = strdup(command_token);
+      for(int i = 0; i < pipe_argc; i++)
+      {
+        free(pipe_argv[i]);
+      }
+      free(pipe_argv);
     }
 
     free(cmdline_copy);
@@ -739,6 +746,16 @@ int batch_main(const char *script_file)
       if(check_cmd_rc == -1)
       {
         batch_rc = EXIT_FAILURE;
+        for(int i = 0; i < num_commands; i++)
+        {
+          free(commands[i]);
+        }
+        free(commands);
+        for(int i = 0; i < argc; i++)
+        {
+          free(argv[i]);
+        }
+        free(argv);
         continue;
       }
       else if(check_cmd_rc == 0)
@@ -752,6 +769,11 @@ int batch_main(const char *script_file)
             free(argv[i]);
           }
           free(argv);
+          for(int i = 0; i < num_commands; i++)
+          {
+            free(commands[i]);
+          }
+          free(commands);
           fclose(batch_file);
           clean_exit(batch_rc);
         }
@@ -831,6 +853,12 @@ int batch_main(const char *script_file)
             int built_in_rc = exec_builtin(pipe_argv, pipe_argc);
             if(built_in_rc == 0 || built_in_rc == 2){
               fclose(batch_file);
+              free(pipe_cmd);
+              for(int i = 0; i < pipe_argc; i++)
+              {
+                free(pipe_argv[i]);
+              }
+              free(pipe_argv);
               exit(EXIT_SUCCESS);
             }
             else
@@ -847,15 +875,27 @@ int batch_main(const char *script_file)
         close(pipefd[j][1]);
       }
       while(wait(&status) != -1);
-      for(int i = 0; i < argc; i++)
+      for(int i = 0; i < num_pipes; i++)
       {
-      free(argv[i]);
+        free(pipefd[i]);
       }
-      free(argv);
+      free(pipefd);
     }
   da_put(history_arr, cmdline);
+  for(int i = 0; i < num_commands; i++)
+  {
+    free(commands[i]);
+  }
+  free(commands);
+  for(int i = 0; i < argc; i++)
+  {
+    free(argv[i]);
+  }
+    free(argv);
   }
   fclose(batch_file);
+  free(cmdline);
+  wsh_free();
   return batch_rc;
 }
 /***************************************************
